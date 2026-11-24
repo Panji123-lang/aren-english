@@ -1,0 +1,154 @@
+@import "tailwindcss";
+
+:root {
+  --aren-canvas: #fff8f0;
+  --aren-surface: #ffffff;
+  --aren-ink: #2b2533;
+  --aren-muted: #655e70;
+  --aren-border: #fde68a;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.aren-theme-night {
+  --aren-canvas: #0f0f23;
+  --aren-surface: #1b1936;
+  --aren-ink: #f8fafc;
+  --aren-muted: #a5b4fc;
+  --aren-border: #3b2f63;
+}
+
+html,
+body,
+#root {
+  min-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  background-color: var(--aren-canvas);
+  color: var(--aren-ink);
+  font-family: 'DM Sans', system-ui, sans-serif;
+  overscroll-behavior-y: none;
+  -webkit-tap-highlight-color: transparent;
+  scroll-behavior: smooth;
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-display {
+  font-family: 'Nunito', system-ui, sans-serif;
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 2.5px solid #7c3aed;
+  outline-offset: 2px;
+}
+
+.bg-aren-day {
+  background-color: #fff8f0;
+  color: #2b2533;
+  background-image:
+    radial-gradient(circle at 12% 8%, rgba(251, 191, 36, 0.2) 0, transparent 36%),
+    radial-gradient(circle at 90% 14%, rgba(139, 92, 246, 0.16) 0, transparent 36%),
+    radial-gradient(circle at 80% 76%, rgba(16, 185, 129, 0.14) 0, transparent 40%),
+    radial-gradient(#e7d6be 1.2px, transparent 1.2px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 22px 22px;
+}
+
+.bg-aren-night {
+  background-color: #0f0f23;
+  color: #f8fafc;
+  background-image:
+    radial-gradient(circle at 15% 10%, rgba(124, 58, 237, 0.3) 0, transparent 42%),
+    radial-gradient(circle at 88% 18%, rgba(6, 182, 212, 0.22) 0, transparent 38%),
+    radial-gradient(circle at 50% 85%, rgba(244, 63, 94, 0.18) 0, transparent 44%),
+    radial-gradient(rgba(165, 180, 252, 0.16) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 24px 24px;
+}
+
+.pt-safe {
+  padding-top: calc(var(--safe-top) + 0.85rem);
+}
+
+.pb-safe {
+  padding-bottom: calc(var(--safe-bottom) + 0.65rem);
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Tactile Claymorphism Surface */
+.clay-card {
+  border-radius: 28px;
+  border-width: 2.5px;
+  box-shadow:
+    0 7px 0 0 rgba(43, 37, 51, 0.09),
+    0 16px 32px -12px rgba(43, 37, 51, 0.16),
+    inset 0 2px 0 0 rgba(255, 255, 255, 0.82);
+}
+
+.aren-theme-night .clay-card {
+  box-shadow:
+    0 7px 0 0 rgba(0, 0, 0, 0.45),
+    0 18px 34px -10px rgba(124, 58, 237, 0.24),
+    inset 0 1.5px 0 0 rgba(255, 255, 255, 0.14);
+}
+
+/* Chunky 3D Push Button */
+.btn-tactile {
+  position: relative;
+  overflow: hidden;
+  border-bottom-width: 5px;
+  transition: transform 90ms cubic-bezier(0.34, 1.56, 0.64, 1), border-bottom-width 90ms ease;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.btn-tactile:active:not(:disabled) {
+  transform: translateY(4px) scale(0.98);
+  border-bottom-width: 1px;
+}
+
+.btn-tactile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 25%, rgba(255, 255, 255, 0.28) 50%, transparent 75%);
+  transform: translateX(-120%);
+  animation: aren-shine 4.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes aren-shine {
+  0%, 70% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(130%);
+  }
+}
+
+.perspective-1000 {
+  perspective: 1000px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
