@@ -1,11 +1,18 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const String kOfflineWebUrl = 'http://localhost:8080/index.html';
+const String kOtaUrlPrefKey = 'aren_ota_web_url_v1';
 
 final InAppLocalhostServer _localhostServer = InAppLocalhostServer(
   documentRoot: 'assets/web',
@@ -58,7 +65,11 @@ class _ArenHybridStageState extends State<ArenHybridStage>
     with SingleTickerProviderStateMixin {
   InAppWebViewController? _webController;
   late final AnimationController _pulseController;
+  final AudioPlayer _audioPlayer = AudioPlayer();
+  final FlutterTts _flutterTts = FlutterTts();
 
+  String _savedOtaUrl = '';
+  String? _activeUrl;
   double _loadProgress = 0.0;
   bool _isReady = false;
   bool _isNightMode = false;
@@ -69,15 +80,113 @@ class _ArenHybridStageState extends State<ArenHybridStage>
   void initState() {
     super.initState();
     _applySystemChrome(isNight: false);
+    _initNativeAudio();
+    _resolveInitialUrl();
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1400),
     )..repeat(reverse: true);
   }
 
+  Future<bool> _isUrlReachable(String rawUrl) async {
+    final trimmed = rawUrl.trim();
+    if (trimmed.isEmpty) return false;
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 3);
+    try {
+      final uri = Uri.parse(trimmed);
+      final req = await client.getUrl(uri).timeout(const Duration(seconds: 3));
+      final res = await req.close().timeout(const Duration(seconds: 3));
+      return res.statusCode >= 200 && res.statusCode < 400;
+    } catch (_) {
+      return false;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<void> _resolveInitialUrl() async {
+    String saved = '';
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      saved = (prefs.getString(kOtaUrlPrefKey) ?? '').trim();
+    } catch (_) {
+      saved = '';
+    }
+
+    String target = kOfflineWebUrl;
+    if (saved.isNotEmpty && await _isUrlReachable(saved)) {
+      target = saved;
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _savedOtaUrl = saved;
+      _activeUrl = target;
+    });
+  }
+
+  Future<void> _initNativeAudio() async {
+    try {
+      await _flutterTts.setLanguage('en-US');
+      await _flutterTts.setVolume(1.0);
+      await _flutterTts.setPitch(1.0);
+      await _flutterTts.awaitSpeakCompletion(true);
+    } catch (_) {
+      // Abaikan jika engine TTS belum siap saat startup
+    }
+  }
+
+  Future<bool> _playBytesAndWait(Uint8List bytes, double speed) async {
+    await _flutterTts.stop();
+    await _audioPlayer.stop();
+    await _audioPlayer.setVolume(1.0);
+    await _audioPlayer.setPlaybackRate(speed.clamp(0.5, 1.5));
+
+    final completer = Completer<bool>();
+    final sub = _audioPlayer.onPlayerComplete.listen((_) {
+      if (!completer.isCompleted) completer.complete(true);
+    });
+
+    try {
+      await _audioPlayer.play(BytesSource(bytes));
+      return await completer.future.timeout(
+        const Duration(seconds: 14),
+        onTimeout: () => true,
+      );
+    } catch (_) {
+      return false;
+    } finally {
+      await sub.cancel();
+    }
+  }
+
+  Future<bool> _speakNativeAndWait(
+    String text,
+    String lang,
+    double speed,
+  ) async {
+    await _audioPlayer.stop();
+    await _flutterTts.stop();
+    try {
+      await _flutterTts.setLanguage(lang);
+      await _flutterTts.setVolume(1.0);
+      await _flutterTts.setSpeechRate((speed * 0.48).clamp(0.25, 0.72));
+      await _flutterTts.speak(text).timeout(
+            const Duration(seconds: 12),
+            onTimeout: () => null,
+          );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   @override
   void dispose() {
     _pulseController.dispose();
+    _audioPlayer.dispose();
+    _flutterTts.stop();
     super.dispose();
   }
 
@@ -143,18 +252,26 @@ class _ArenHybridStageState extends State<ArenHybridStage>
     SystemNavigator.pop();
   }
 
-  void _retryLoad() {
-    HapticFeedback.lightImpact();
+  void _loadTargetUrl(String target) {
     setState(() {
       _loadError = null;
       _isReady = false;
       _loadProgress = 0.0;
+      _activeUrl = target;
     });
     _webController?.loadUrl(
-      urlRequest: URLRequest(
-        url: WebUri('http://localhost:8080/index.html'),
-      ),
+      urlRequest: URLRequest(url: WebUri(target)),
     );
+  }
+
+  void _retryLoad() {
+    HapticFeedback.lightImpact();
+    _loadTargetUrl(_activeUrl ?? kOfflineWebUrl);
+  }
+
+  void _fallbackToOffline() {
+    HapticFeedback.lightImpact();
+    _loadTargetUrl(kOfflineWebUrl);
   }
 
   @override
@@ -173,94 +290,201 @@ class _ArenHybridStageState extends State<ArenHybridStage>
         body: SafeArea(
           child: Stack(
             children: [
-              // Layer 1: WebGL Three.js + React + Framer Motion Engine
-              InAppWebView(
-                initialUrlRequest: URLRequest(
-                  url: WebUri('http://localhost:8080/index.html'),
-                ),
-                initialSettings: InAppWebViewSettings(
-                  javaScriptEnabled: true,
-                  domStorageEnabled: true,
-                  databaseEnabled: true,
-                  mediaPlaybackRequiresUserGesture: false,
-                  allowsInlineMediaPlayback: true,
-                  hardwareAcceleration: true,
-                  transparentBackground: true,
-                  builtInZoomControls: false,
-                  displayZoomControls: false,
-                  allowFileAccessFromFileURLs: true,
-                  allowUniversalAccessFromFileURLs: true,
-                ),
-                onWebViewCreated: (controller) {
-                  _webController = controller;
+              if (_activeUrl != null)
+                InAppWebView(
+                  initialUrlRequest: URLRequest(
+                    url: WebUri(_activeUrl!),
+                  ),
+                  initialSettings: InAppWebViewSettings(
+                    javaScriptEnabled: true,
+                    domStorageEnabled: true,
+                    databaseEnabled: true,
+                    cacheEnabled: true,
+                    cacheMode: CacheMode.LOAD_DEFAULT,
+                    mixedContentMode:
+                        MixedContentMode.MIXED_CONTENT_ALWAYS_ALLOW,
+                    mediaPlaybackRequiresUserGesture: false,
+                    allowsInlineMediaPlayback: true,
+                    hardwareAcceleration: true,
+                    transparentBackground: true,
+                    builtInZoomControls: false,
+                    displayZoomControls: false,
+                    allowFileAccessFromFileURLs: true,
+                    allowUniversalAccessFromFileURLs: true,
+                  ),
+                  onWebViewCreated: (controller) {
+                    _webController = controller;
 
-                  // Bridge 1: Native Haptics
-                  controller.addJavaScriptHandler(
-                    handlerName: 'haptic',
-                    callback: (args) {
-                      final style =
-                          args.isNotEmpty ? args.first.toString() : 'light';
-                      if (style == 'medium') {
-                        HapticFeedback.mediumImpact();
-                      } else if (style == 'heavy') {
-                        HapticFeedback.heavyImpact();
-                      } else {
-                        HapticFeedback.lightImpact();
-                      }
-                      return true;
-                    },
-                  );
+                    controller.addJavaScriptHandler(
+                      handlerName: 'haptic',
+                      callback: (args) {
+                        final style =
+                            args.isNotEmpty ? args.first.toString() : 'light';
+                        if (style == 'medium') {
+                          HapticFeedback.mediumImpact();
+                        } else if (style == 'heavy') {
+                          HapticFeedback.heavyImpact();
+                        } else {
+                          HapticFeedback.lightImpact();
+                        }
+                        return true;
+                      },
+                    );
 
-                  // Bridge 2: Sync Day / Night Status Bar
-                  controller.addJavaScriptHandler(
-                    handlerName: 'setTheme',
-                    callback: (args) {
-                      final mode =
-                          args.isNotEmpty ? args.first.toString() : 'day';
-                      final night = mode == 'night';
-                      if (mounted && _isNightMode != night) {
-                        setState(() => _isNightMode = night);
-                        _applySystemChrome(isNight: night);
-                      }
-                      return true;
-                    },
-                  );
-                },
-                onProgressChanged: (controller, progress) {
-                  if (!mounted) return;
-                  setState(() {
-                    _loadProgress = progress / 100.0;
-                  });
-                },
-                onLoadStop: (controller, url) async {
-                  if (!mounted) return;
-                  await Future<void>.delayed(const Duration(milliseconds: 220));
-                  if (!mounted) return;
-                  setState(() {
-                    _isReady = true;
-                    _loadError = null;
-                  });
-                },
-                onReceivedError: (controller, request, error) {
-                  if (request.isForMainFrame == true && mounted) {
+                    controller.addJavaScriptHandler(
+                      handlerName: 'setTheme',
+                      callback: (args) {
+                        final mode =
+                            args.isNotEmpty ? args.first.toString() : 'day';
+                        final night = mode == 'night';
+                        if (mounted && _isNightMode != night) {
+                          setState(() => _isNightMode = night);
+                          _applySystemChrome(isNight: night);
+                        }
+                        return true;
+                      },
+                    );
+
+                    controller.addJavaScriptHandler(
+                      handlerName: 'playAudioBase64',
+                      callback: (args) async {
+                        final payload = args.isNotEmpty && args.first is Map
+                            ? args.first as Map<dynamic, dynamic>
+                            : <dynamic, dynamic>{};
+                        final b64 = (payload['base64'] ?? '').toString();
+                        final rate = double.tryParse(
+                              (payload['rate'] ?? '1.0').toString(),
+                            ) ??
+                            1.0;
+                        if (b64.isEmpty) return false;
+                        final bytes = base64Decode(b64);
+                        return _playBytesAndWait(bytes, rate);
+                      },
+                    );
+
+                    controller.addJavaScriptHandler(
+                      handlerName: 'speakNativeTts',
+                      callback: (args) async {
+                        final payload = args.isNotEmpty && args.first is Map
+                            ? args.first as Map<dynamic, dynamic>
+                            : <dynamic, dynamic>{};
+                        final text = (payload['text'] ?? '').toString().trim();
+                        final lang = (payload['lang'] ?? 'en-US').toString();
+                        final rate = double.tryParse(
+                              (payload['rate'] ?? '1.0').toString(),
+                            ) ??
+                            1.0;
+                        if (text.isEmpty) return false;
+                        return _speakNativeAndWait(text, lang, rate);
+                      },
+                    );
+
+                    controller.addJavaScriptHandler(
+                      handlerName: 'stopNativeAudio',
+                      callback: (_) async {
+                        await _audioPlayer.stop();
+                        await _flutterTts.stop();
+                        return true;
+                      },
+                    );
+
+                    // Bridge 6: Baca status OTA Web URL
+                    controller.addJavaScriptHandler(
+                      handlerName: 'getOtaConfig',
+                      callback: (_) {
+                        return {
+                          'otaUrl': _savedOtaUrl,
+                          'activeUrl': _activeUrl ?? kOfflineWebUrl,
+                          'isLive': (_activeUrl ?? kOfflineWebUrl) !=
+                              kOfflineWebUrl,
+                        };
+                      },
+                    );
+
+                    // Bridge 7: Simpan & langsung muat URL OTA (Vercel / Termux / Offline)
+                    controller.addJavaScriptHandler(
+                      handlerName: 'setOtaUrl',
+                      callback: (args) async {
+                        final raw =
+                            args.isNotEmpty ? args.first.toString().trim() : '';
+                        final prefs = await SharedPreferences.getInstance();
+                        await prefs.setString(kOtaUrlPrefKey, raw);
+
+                        if (raw.isEmpty) {
+                          if (mounted) {
+                            setState(() => _savedOtaUrl = '');
+                            _loadTargetUrl(kOfflineWebUrl);
+                          }
+                          return {'ok': true, 'mode': 'offline'};
+                        }
+
+                        final reachable = await _isUrlReachable(raw);
+                        if (!reachable) {
+                          return {
+                            'ok': false,
+                            'error':
+                                'URL tidak merespons. Pastikan alamat benar atau server Termux menyala.',
+                          };
+                        }
+
+                        if (mounted) {
+                          setState(() => _savedOtaUrl = raw);
+                          _loadTargetUrl(raw);
+                        }
+                        return {'ok': true, 'mode': 'live'};
+                      },
+                    );
+
+                    // Bridge 8: Cek & paksa muat ulang update terbaru
+                    controller.addJavaScriptHandler(
+                      handlerName: 'forceRefreshOta',
+                      callback: (_) async {
+                        await InAppWebViewController.clearAllCache();
+                        await controller.reload();
+                        return true;
+                      },
+                    );
+                  },
+                  onProgressChanged: (controller, progress) {
+                    if (!mounted) return;
                     setState(() {
-                      _loadError = error.description;
+                      _loadProgress = progress / 100.0;
                     });
-                  }
-                },
-                onPermissionRequest: (controller, request) async {
-                  if (request.resources
-                      .contains(PermissionResourceType.MICROPHONE)) {
-                    await Permission.microphone.request();
-                  }
-                  return PermissionResponse(
-                    resources: request.resources,
-                    action: PermissionResponseAction.GRANT,
-                  );
-                },
-              ),
+                  },
+                  onLoadStop: (controller, url) async {
+                    if (!mounted) return;
+                    await Future<void>.delayed(
+                      const Duration(milliseconds: 220),
+                    );
+                    if (!mounted) return;
+                    setState(() {
+                      _isReady = true;
+                      _loadError = null;
+                    });
+                  },
+                  onReceivedError: (controller, request, error) {
+                    if (request.isForMainFrame == true && mounted) {
+                      if (_activeUrl != kOfflineWebUrl) {
+                        _fallbackToOffline();
+                        return;
+                      }
+                      setState(() {
+                        _loadError = error.description;
+                      });
+                    }
+                  },
+                  onPermissionRequest: (controller, request) async {
+                    if (request.resources
+                        .contains(PermissionResourceType.MICROPHONE)) {
+                      await Permission.microphone.request();
+                    }
+                    return PermissionResponse(
+                      resources: request.resources,
+                      action: PermissionResponseAction.GRANT,
+                    );
+                  },
+                ),
 
-              // Layer 2: Animated Clay Splash Screen (hilang mulus saat Three.js siap)
               IgnorePointer(
                 ignoring: _isReady && _loadError == null,
                 child: AnimatedOpacity(
@@ -439,6 +663,23 @@ class _ArenHybridStageState extends State<ArenHybridStage>
                 icon: const Icon(Icons.refresh_rounded),
                 label: const Text(
                   'Coba Muat Ulang',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              height: 46,
+              child: OutlinedButton(
+                onPressed: _fallbackToOffline,
+                style: OutlinedButton.styleFrom(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+                child: const Text(
+                  'Buka Mode Offline APK',
                   style: TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),
