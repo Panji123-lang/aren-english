@@ -1,0 +1,91 @@
+name: Build Aren Flutter APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Build React + Three.js Web Assets
+        run: |
+          rm -f package-lock.json
+          npm install
+          npm run build
+
+      - name: Copy dist into Flutter assets
+        run: |
+          rm -rf flutter_app/assets/web
+          mkdir -p flutter_app/assets/web/assets
+          cp -r dist/* flutter_app/assets/web/
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Generate Android Shell & Patch Manifest
+        working-directory: flutter_app
+        run: |
+          cp pubspec.yaml /tmp/pubspec.yaml
+          cp lib/main.dart /tmp/main.dart
+          flutter create --org id.aren.english --project-name aren_english --platforms=android .
+          cp /tmp/pubspec.yaml pubspec.yaml
+          cp /tmp/main.dart lib/main.dart
+
+          python3 - << 'PY'
+          from pathlib import Path
+
+          manifest_path = Path("android/app/src/main/AndroidManifest.xml")
+          text = manifest_path.read_text(encoding="utf-8")
+
+          perms = [
+              '<uses-permission android:name="android.permission.INTERNET"/>',
+              '<uses-permission android:name="android.permission.RECORD_AUDIO"/>',
+              '<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>',
+          ]
+          inject = "\n    ".join(p for p in perms if p not in text)
+          if inject:
+              text = text.replace("<application", f"    {inject}\n    <application", 1)
+
+          if 'android:usesCleartextTraffic="true"' not in text:
+              text = text.replace(
+                  "<application",
+                  '<application\n        android:usesCleartextTraffic="true"',
+                  1,
+              )
+
+          text = text.replace('android:label="aren_english"', 'android:label="Aren : English"')
+          manifest_path.write_text(text, encoding="utf-8")
+          PY
+
+      - name: Build Release APK
+        working-directory: flutter_app
+        run: |
+          flutter pub get
+          flutter build apk --release
+
+      - name: Upload Aren-English.apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aren-English-APK
+          path: flutter_app/build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 14
