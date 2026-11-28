@@ -81,6 +81,28 @@ jobs:
         working-directory: flutter_app
         run: |
           flutter pub get
+          python3 - << 'PY'
+          import os
+          from pathlib import Path
+
+          pub_dir = Path(os.environ.get("PUB_CACHE", os.path.expanduser("~/.pub-cache")))
+          if pub_dir.exists():
+              for pattern in ("**/build.gradle", "**/build.gradle.kts"):
+                  for gradle_file in pub_dir.glob(pattern):
+                      try:
+                          content = gradle_file.read_text(encoding="utf-8")
+                      except Exception:
+                          continue
+                      if "proguard-android.txt" in content:
+                          gradle_file.write_text(
+                              content.replace(
+                                  "proguard-android.txt",
+                                  "proguard-android-optimize.txt",
+                              ),
+                              encoding="utf-8",
+                          )
+                          print(f"Patched: {gradle_file}")
+          PY
           flutter build apk --release
 
       - name: Upload Aren-English.apk
