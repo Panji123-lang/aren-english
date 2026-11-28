@@ -8,21 +8,27 @@ import {
 } from 'framer-motion';
 import {
   CheckCircle2,
-  CloudDownload,
   Eye,
   Layers,
   List,
   Loader2,
   Lock,
   Search,
+  Sparkles,
   Volume2,
-  Wifi,
 } from 'lucide-react';
 import { JOURNEY_NODES } from '../../data/journeyNodes';
 import type { CefrLevel } from '../../data/vocabData';
 import { getUnlockedNodeIds, useArenStore } from '../../store/useArenStore';
 import { triggerLightHaptic } from '../../services/nativeSystem';
 import { playSfx } from '../../services/soundFx';
+import { speakAudio } from '../../services/audioService';
+import {
+  getSavedVoice,
+  setSavedVoice,
+  VOICE_OPTIONS,
+  type VoiceId,
+} from '../../services/serverConfig';
 import { springBouncy, springSnappy } from '../../styles/motionTokens';
 
 const CEFR_LEVELS: CefrLevel[] = ['A1', 'A2', 'B1', 'B1+', 'B2'];
@@ -47,6 +53,8 @@ export function VocabView() {
   const [cardIdx, setCardIdx] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeVoice, setActiveVoice] = useState<VoiceId>(() => getSavedVoice());
+  const [playingAudio, setPlayingAudio] = useState(false);
   const autoFetchedRef = useRef<Set<CefrLevel>>(new Set());
 
   const dragX = useMotionValue(0);
@@ -78,32 +86,28 @@ export function VocabView() {
   const safeCardIdx = cardIdx % Math.max(1, deck.length);
   const activeCard = deck[safeCardIdx];
 
-  const apiWordsInLevel = deck.filter((c) => c.source === 'api').length;
   const masteredInLevel = deck.filter((c) => masteredWordIds.includes(c.id)).length;
   const targetNode = JOURNEY_NODES.find((n) => n.cefr === selectedCefr);
   const neededInLevel = targetNode?.requirements.vocabNeeded || 4;
 
-  const speakCard = (text: string, audioUrl?: string, speed = 0.92) => {
+  const handleSpeak = async (text: string, directAudioUrl?: string, speed = 1) => {
     void triggerLightHaptic();
-    if (audioUrl) {
-      const audio = new Audio(audioUrl);
-      void audio.play().catch(() => {
-        if ('speechSynthesis' in window) {
-          window.speechSynthesis.cancel();
-          const u = new SpeechSynthesisUtterance(text);
-          u.lang = 'en-US';
-          u.rate = speed;
-          window.speechSynthesis.speak(u);
-        }
+    setPlayingAudio(true);
+    try {
+      await speakAudio(text, {
+        voice: activeVoice,
+        speed,
+        directAudioUrl,
       });
-      return;
+    } finally {
+      setPlayingAudio(false);
     }
-    if (!('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'en-US';
-    u.rate = speed;
-    window.speechSynthesis.speak(u);
+  };
+
+  const handleChangeVoice = (voice: VoiceId) => {
+    void triggerLightHaptic();
+    setActiveVoice(voice);
+    setSavedVoice(voice);
   };
 
   const handleRate = (quality: 1 | 2 | 3 | 4) => {
@@ -147,10 +151,11 @@ export function VocabView() {
 
   return (
     <div className="flex flex-col gap-4 px-4 pt-safe pb-32">
+      {/* Header Bersih Tanpa Istilah Teknis */}
       <header className="flex items-center justify-between gap-2">
         <div>
           <p className="text-[11px] font-extrabold tracking-wider text-orange-500 uppercase">
-            Vocab Studio • Live API
+            Vocab Studio
           </p>
           <h1 className="font-display text-2xl font-black">Kosakata {selectedCefr}</h1>
         </div>
@@ -163,10 +168,8 @@ export function VocabView() {
                 : 'border-emerald-300 bg-emerald-100 text-emerald-800',
             ].join(' ')}
           >
-            <Wifi className="h-3 w-3" />
-            <span>
-              {apiWordsInLevel} API • {deck.length} Total
-            </span>
+            <Sparkles className="h-3 w-3" />
+            <span>{deck.length} Kosakata</span>
           </span>
           <span className="text-[11px] font-extrabold opacity-75 tabular-nums">
             Hafal {selectedCefr}: {masteredInLevel}/{neededInLevel}
@@ -174,6 +177,7 @@ export function VocabView() {
         </div>
       </header>
 
+      {/* Level CEFR Filter */}
       <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
         {CEFR_LEVELS.map((lvl) => {
           const active = selectedCefr === lvl;
@@ -204,6 +208,32 @@ export function VocabView() {
         })}
       </div>
 
+      {/* Pilihan Karakter Suara (ElevenLabs / Neural) */}
+      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        <span className="shrink-0 text-[11px] font-black opacity-70">Suara:</span>
+        {VOICE_OPTIONS.map((v) => {
+          const selected = activeVoice === v.id;
+          return (
+            <button
+              key={v.id}
+              type="button"
+              onClick={() => handleChangeVoice(v.id)}
+              className={[
+                'min-h-9 shrink-0 rounded-full border-2 px-3 text-[11px] font-extrabold transition-colors',
+                selected
+                  ? 'border-violet-600 bg-violet-600 text-white'
+                  : isNight
+                    ? 'border-indigo-800 bg-[#1B1936] text-indigo-200'
+                    : 'border-amber-200 bg-white text-[#2B2533]',
+              ].join(' ')}
+            >
+              {v.name} • {v.accent}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Pencarian Kamus & Muat Kosakata Baru */}
       <div
         className={[
           'clay-card flex flex-col gap-2.5 p-3.5',
@@ -251,12 +281,12 @@ export function VocabView() {
           {vocabApiLoading ? (
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
-            <CloudDownload className="h-4 w-4" />
+            <Sparkles className="h-4 w-4" />
           )}
           <span>
             {vocabApiLoading
-              ? 'Menarik Kosakata ' + selectedCefr + ' dari API...'
-              : 'Tarik +6 Kosakata Baru (' + selectedCefr + ') dari API'}
+              ? 'Menyiapkan Kosakata ' + selectedCefr + '...'
+              : 'Muat +6 Kosakata Baru (' + selectedCefr + ')'}
           </span>
         </button>
 
@@ -277,6 +307,7 @@ export function VocabView() {
         ) : null}
       </div>
 
+      {/* Mode Switch */}
       <div
         className={[
           'grid grid-cols-2 gap-1.5 rounded-3xl border-2 p-1.5 shadow-sm',
@@ -381,11 +412,12 @@ export function VocabView() {
                     playSfx('flip', soundEnabled);
                     setFlipped((f) => !f);
                   }}
-                  className="preserve-3d relative min-h-80 w-full cursor-pointer"
+                  className="preserve-3d relative h-84 w-full cursor-pointer"
                 >
+                  {/* Sisi Depan (Anti-Overflow) */}
                   <div
                     className={[
-                      'backface-hidden clay-card absolute inset-0 flex flex-col justify-between p-6',
+                      'backface-hidden clay-card absolute inset-0 flex flex-col justify-between overflow-hidden p-6',
                       isNight
                         ? 'border-orange-500/50 bg-linear-to-br from-[#231942] via-[#1B1936] to-[#2B1B3D] text-white'
                         : 'border-orange-300 bg-linear-to-br from-amber-50 via-white to-orange-100 text-[#2B2533]',
@@ -394,15 +426,14 @@ export function VocabView() {
                     <div className="flex items-center justify-between gap-2">
                       <span className="rounded-full bg-orange-500 px-3 py-1 text-[11px] font-black text-white">
                         {activeCard.cefr} • {activeCard.category}
-                        {activeCard.source === 'api' ? ' • API' : ''}
                       </span>
                       <span className="text-xs font-black opacity-75 tabular-nums">
                         {safeCardIdx + 1} / {deck.length}
                       </span>
                     </div>
 
-                    <div className="my-auto py-4 text-center">
-                      <h2 className="font-display text-4xl font-black">
+                    <div className="my-auto py-3 text-center">
+                      <h2 className="font-display text-4xl font-black break-words">
                         {activeCard.word}
                       </h2>
                       <p className="mt-1.5 text-sm font-bold text-orange-500">
@@ -410,16 +441,19 @@ export function VocabView() {
                       </p>
                       <button
                         type="button"
+                        disabled={playingAudio}
                         onClick={(e) => {
                           e.stopPropagation();
-                          speakCard(activeCard.word, activeCard.audioUrl);
+                          void handleSpeak(activeCard.word, activeCard.audioUrl);
                         }}
-                        className="btn-tactile mx-auto mt-4 inline-flex min-h-11 items-center gap-2 rounded-2xl border-2 border-orange-400 bg-orange-500/15 px-4 text-xs font-black text-orange-500"
+                        className="btn-tactile mx-auto mt-4 inline-flex min-h-11 items-center gap-2 rounded-2xl border-2 border-orange-400 bg-orange-500/15 px-4 text-xs font-black text-orange-500 disabled:opacity-65"
                       >
-                        <Volume2 className="h-4 w-4" />
-                        <span>
-                          {activeCard.audioUrl ? 'Audio Native MP3' : 'Dengar Pelafalan'}
-                        </span>
+                        {playingAudio ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Volume2 className="h-4 w-4" />
+                        )}
+                        <span>{playingAudio ? 'Memutar...' : 'Dengar Pelafalan'}</span>
                       </button>
                     </div>
 
@@ -429,8 +463,9 @@ export function VocabView() {
                     </div>
                   </div>
 
-                  <div className="backface-hidden rotate-y-180 clay-card absolute inset-0 flex flex-col justify-between border-violet-400 bg-linear-to-br from-violet-600 via-indigo-600 to-purple-700 p-6 text-white">
-                    <div className="flex items-center justify-between">
+                  {/* Sisi Belakang (Anti-Overflow + Inner Scroll) */}
+                  <div className="backface-hidden rotate-y-180 clay-card absolute inset-0 flex flex-col justify-between overflow-hidden border-violet-400 bg-linear-to-br from-violet-600 via-indigo-600 to-purple-700 p-6 text-white">
+                    <div className="flex shrink-0 items-center justify-between">
                       <span className="rounded-full bg-white/20 px-3 py-1 text-[11px] font-black">
                         ARTI & KONTEKS ({activeCard.cefr})
                       </span>
@@ -439,8 +474,8 @@ export function VocabView() {
                       </span>
                     </div>
 
-                    <div className="my-auto py-2">
-                      <h3 className="font-display text-2xl font-black">
+                    <div className="my-2 min-h-0 flex-1 overflow-y-auto pr-1">
+                      <h3 className="font-display text-2xl leading-snug font-black break-words">
                         {activeCard.meaningId}
                       </h3>
                       <div className="mt-3 rounded-2xl bg-white/15 p-3.5 backdrop-blur-xs">
@@ -448,20 +483,25 @@ export function VocabView() {
                           &ldquo;{activeCard.example}&rdquo;
                         </p>
                       </div>
-                      <p className="mt-3 text-xs font-medium text-amber-200">
+                      <p className="mt-2.5 text-xs leading-relaxed font-medium text-amber-200">
                         {activeCard.tip}
                       </p>
                     </div>
 
                     <button
                       type="button"
+                      disabled={playingAudio}
                       onClick={(e) => {
                         e.stopPropagation();
-                        speakCard(activeCard.example, undefined, 0.9);
+                        void handleSpeak(activeCard.example, undefined, 0.94);
                       }}
-                      className="btn-tactile flex min-h-11 items-center justify-center gap-2 rounded-2xl border-2 border-violet-300 border-b-violet-900 bg-white/20 text-xs font-black text-white"
+                      className="btn-tactile flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-2xl border-2 border-violet-300 border-b-violet-900 bg-white/20 text-xs font-black text-white disabled:opacity-65"
                     >
-                      <Volume2 className="h-4 w-4" />
+                      {playingAudio ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Volume2 className="h-4 w-4" />
+                      )}
                       <span>Putar Kalimat Contoh</span>
                     </button>
                   </div>
@@ -540,11 +580,6 @@ export function VocabView() {
                       <span className="text-xs font-bold text-orange-500">
                         {card.ipa}
                       </span>
-                      {card.source === 'api' ? (
-                        <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-black text-sky-500">
-                          API
-                        </span>
-                      ) : null}
                       {isMastered ? (
                         <CheckCircle2 className="h-4 w-4 text-emerald-500" />
                       ) : null}
@@ -557,7 +592,7 @@ export function VocabView() {
                   <button
                     type="button"
                     aria-label={'Dengar ' + card.word}
-                    onClick={() => speakCard(card.word, card.audioUrl)}
+                    onClick={() => void handleSpeak(card.word, card.audioUrl)}
                     className="btn-tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border-2 border-orange-400 bg-orange-500/15 text-orange-500"
                   >
                     <Volume2 className="h-4 w-4" />

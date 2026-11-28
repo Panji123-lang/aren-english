@@ -1,67 +1,62 @@
-
 import type { CefrLevel, VocabCard } from '../data/vocabData';
+import { getServerUrl } from './serverConfig';
 
-const LEVEL_CONFIG: Record<
+// Bank cadangan offline 100% terkurasi (arti & kalimat contoh selalu nyambung)
+const CLEAN_FALLBACK_BANK: Record<
   CefrLevel,
-  { topics: string[]; fallbackSeeds: string[]; minLen: number; maxLen: number }
+  Omit<VocabCard, 'id' | 'cefr' | 'interval' | 'easeFactor' | 'repetitions'>[]
 > = {
-  A1: {
-    topics: ['family', 'food', 'school', 'home', 'morning', 'water'],
-    fallbackSeeds: ['apple', 'family', 'school', 'water', 'happy', 'house', 'bread', 'study', 'smile', 'table'],
-    minLen: 3,
-    maxLen: 7,
-  },
-  A2: {
-    topics: ['travel', 'weather', 'hobby', 'shopping', 'health', 'work'],
-    fallbackSeeds: ['journey', 'weather', 'healthy', 'ticket', 'market', 'weekend', 'borrow', 'prepare', 'message', 'routine'],
-    minLen: 4,
-    maxLen: 9,
-  },
-  B1: {
-    topics: ['technology', 'career', 'communication', 'nature', 'culture'],
-    fallbackSeeds: ['feature', 'improve', 'connect', 'opinion', 'explore', 'quality', 'project', 'support', 'achieve', 'balance'],
-    minLen: 5,
-    maxLen: 11,
-  },
-  'B1+': {
-    topics: ['presentation', 'teamwork', 'interview', 'solution', 'debate'],
-    fallbackSeeds: ['clarify', 'persuade', 'feedback', 'approach', 'strategy', 'confident', 'deadline', 'proposal', 'organize', 'insight'],
-    minLen: 6,
-    maxLen: 12,
-  },
-  B2: {
-    topics: ['investigation', 'deduction', 'innovation', 'analysis', 'architecture'],
-    fallbackSeeds: ['evidence', 'deduce', 'analyze', 'accurate', 'coherent', 'reliable', 'evaluate', 'hypothesis', 'efficient', 'resilient'],
-    minLen: 6,
-    maxLen: 14,
-  },
+  A1: [
+    { word: 'Apple', ipa: '/ˈæp.əl/', partOfSpeech: 'noun', meaningId: 'Apel (buah)', example: 'I eat a sweet red apple every morning.', tip: 'Pakai "an apple" karena diawali bunyi vokal.', category: 'Food', source: 'starter' },
+    { word: 'School', ipa: '/skuːl/', partOfSpeech: 'noun', meaningId: 'Sekolah', example: 'My friends and I arrive at school before seven.', tip: 'Huruf "ch" dibaca keras seperti "k" (skul).', category: 'Education', source: 'starter' },
+    { word: 'Water', ipa: '/ˈwɔː.tər/', partOfSpeech: 'noun', meaningId: 'Air minum', example: 'Remember to drink a glass of water right now.', tip: 'Uncountable noun: pakai "a glass of water".', category: 'Daily', source: 'starter' },
+    { word: 'Family', ipa: '/ˈfæm.ə.li/', partOfSpeech: 'noun', meaningId: 'Keluarga', example: 'I love spending Sunday evening with my family.', tip: 'Ucapkan natural dalam dua suku kata cepat: "fam-li".', category: 'People', source: 'starter' },
+    { word: 'Happy', ipa: '/ˈhæp.i/', partOfSpeech: 'adjective', meaningId: 'Senang / bahagia', example: 'She is very happy with her English progress.', tip: 'Pasangkan dengan to be: "I am happy".', category: 'Feeling', source: 'starter' },
+    { word: 'Dawn', ipa: '/dɔːn/', partOfSpeech: 'noun', meaningId: 'Fajar / waktu subuh', example: 'She woke up at dawn to catch the early train.', tip: 'Menunjuk saat matahari mulai terbit di pagi hari.', category: 'Time', source: 'starter' },
+  ],
+  A2: [
+    { word: 'Journey', ipa: '/ˈdʒɜːr.ni/', partOfSpeech: 'noun', meaningId: 'Perjalanan', example: 'Every big skill starts with a simple daily journey.', tip: 'Bisa dipakai untuk perjalanan fisik maupun proses belajar.', category: 'Travel', source: 'starter' },
+    { word: 'Weather', ipa: '/ˈweð.ər/', partOfSpeech: 'noun', meaningId: 'Cuaca', example: 'The weather looks bright and cool this morning.', tip: 'Beda ejaan & arti dengan "whether" (apakah).', category: 'Nature', source: 'starter' },
+    { word: 'Prepare', ipa: '/prɪˈper/', partOfSpeech: 'verb', meaningId: 'Mempersiapkan', example: 'Let us prepare our notes before the speaking test.', tip: 'Sering diikuti "for": prepare for the meeting.', category: 'Work', source: 'starter' },
+    { word: 'Healthy', ipa: '/ˈhel.θi/', partOfSpeech: 'adjective', meaningId: 'Sehat', example: 'Good sleep and exercise keep your body healthy.', tip: 'Kata bendanya adalah "health".', category: 'Health', source: 'starter' },
+    { word: 'Borrow', ipa: '/ˈbɑːr.oʊ/', partOfSpeech: 'verb', meaningId: 'Meminjam', example: 'May I borrow your notebook for five minutes?', tip: '"Borrow" = meminjam, "lend" = meminjamkan.', category: 'Daily', source: 'starter' },
+    { word: 'Message', ipa: '/ˈmes.ɪdʒ/', partOfSpeech: 'noun', meaningId: 'Pesan', example: 'I sent you a voice message about our homework.', tip: 'Bisa juga dipakai sebagai kata kerja.', category: 'Chat', source: 'starter' },
+  ],
+  B1: [
+    { word: 'Feature', ipa: '/ˈfiː.tʃər/', partOfSpeech: 'noun', meaningId: 'Fitur / keunggulan', example: 'Voice correction is my favorite feature in this app.', tip: 'Sering dipakai saat membahas produk atau aplikasi.', category: 'Tech', source: 'starter' },
+    { word: 'Explore', ipa: '/ɪkˈsplɔːr/', partOfSpeech: 'verb', meaningId: 'Menjelajahi', example: 'You can explore five colorful islands on the 3D map.', tip: 'Kata bendanya adalah "exploration".', category: 'Adventure', source: 'starter' },
+    { word: 'Achieve', ipa: '/əˈtʃiːv/', partOfSpeech: 'verb', meaningId: 'Mencapai / meraih', example: 'Consistent practice helps you achieve real fluency.', tip: 'Ejaan "i" sebelum "e": a-ch-i-e-ve.', category: 'Growth', source: 'starter' },
+    { word: 'Reliable', ipa: '/rɪˈlaɪ.ə.bəl/', partOfSpeech: 'adjective', meaningId: 'Dapat diandalkan', example: 'We need a reliable server for voice feedback.', tip: 'Berasal dari kata kerja "rely".', category: 'Tech', source: 'starter' },
+    { word: 'Opinion', ipa: '/əˈpɪn.jən/', partOfSpeech: 'noun', meaningId: 'Pendapat / opini', example: 'In my opinion, daily speaking drills work best.', tip: 'Gunakan frasa "In my opinion..." untuk berpendapat.', category: 'Discussion', source: 'starter' },
+    { word: 'Balance', ipa: '/ˈbæl.əns/', partOfSpeech: 'noun', meaningId: 'Keseimbangan', example: 'Find a healthy balance between coding and resting.', tip: 'Bisa dipakai sebagai kata benda maupun kerja.', category: 'Lifestyle', source: 'starter' },
+  ],
+  'B1+': [
+    { word: 'Clarify', ipa: '/ˈklær.ə.faɪ/', partOfSpeech: 'verb', meaningId: 'Memperjelas / mengklarifikasi', example: 'Could you clarify the second step of the plan?', tip: 'Ungkapan sopan dan profesional saat bertanya.', category: 'Speaking', source: 'starter' },
+    { word: 'Feedback', ipa: '/ˈfiːd.bæk/', partOfSpeech: 'noun', meaningId: 'Masukan / umpan balik', example: 'Clear feedback helps you fix grammar faster.', tip: 'Uncountable noun: pakai "some feedback".', category: 'Growth', source: 'starter' },
+    { word: 'Strategy', ipa: '/ˈstræt.ə.dʒi/', partOfSpeech: 'noun', meaningId: 'Strategi', example: 'Our strategy focuses on active speaking every day.', tip: 'Bentuk jamak: "strategies".', category: 'Planning', source: 'starter' },
+    { word: 'Confident', ipa: '/ˈkɑːn.fɪ.dənt/', partOfSpeech: 'adjective', meaningId: 'Percaya diri', example: 'He felt much more confident after practicing aloud.', tip: 'Kata bendanya adalah "confidence".', category: 'Speaking', source: 'starter' },
+    { word: 'Persuade', ipa: '/pərˈsweɪd/', partOfSpeech: 'verb', meaningId: 'Meyakinkan', example: 'A working demo will persuade everyone immediately.', tip: 'Pola: persuade + orang + to + V1.', category: 'Debate', source: 'starter' },
+    { word: 'Insight', ipa: '/ˈɪn.saɪt/', partOfSpeech: 'noun', meaningId: 'Wawasan mendalam', example: 'User testing gave us a clear insight into the bug.', tip: 'Sering dipasangkan dengan "valuable" atau "fresh".', category: 'Analysis', source: 'starter' },
+  ],
+  B2: [
+    { word: 'Evidence', ipa: '/ˈev.ɪ.dəns/', partOfSpeech: 'noun', meaningId: 'Bukti nyata', example: 'Always look at the evidence before making a claim.', tip: 'Uncountable noun: pakai "a piece of evidence".', category: 'Logic', source: 'starter' },
+    { word: 'Coherent', ipa: '/koʊˈhɪr.ənt/', partOfSpeech: 'adjective', meaningId: 'Runtut & masuk akal', example: 'She delivered a coherent explanation in under two minutes.', tip: 'Lawan katanya: "incoherent".', category: 'Reasoning', source: 'starter' },
+    { word: 'Evaluate', ipa: '/ɪˈvæl.ju.eɪt/', partOfSpeech: 'verb', meaningId: 'Mengevaluasi / menilai', example: 'The coach evaluates both accuracy and natural phrasing.', tip: 'Kata bendanya adalah "evaluation".', category: 'Analysis', source: 'starter' },
+    { word: 'Resilient', ipa: '/rɪˈzɪl.jənt/', partOfSpeech: 'adjective', meaningId: 'Tangguh / cepat bangkit', example: 'Resilient learners treat mistakes as stepping stones.', tip: 'Kata bendanya: "resilience".', category: 'Mindset', source: 'starter' },
+    { word: 'Hypothesis', ipa: '/haɪˈpɑː.θə.sɪs/', partOfSpeech: 'noun', meaningId: 'Hipotesis / dugaan awal', example: 'We verified our hypothesis by checking the audio logs.', tip: 'Bentuk jamak: "hypotheses".', category: 'Logic', source: 'starter' },
+    { word: 'Nuance', ipa: '/ˈnuː.ɑːns/', partOfSpeech: 'noun', meaningId: 'Nuansa makna halus', example: 'Noticing small nuances makes your English sound fluent.', tip: 'Kosa kata tingkat lanjut untuk diskusi mendalam.', category: 'Fluency', source: 'starter' },
+  ],
 };
 
-interface DatamuseWord {
-  word: string;
-}
-
-interface DictionaryEntry {
-  word?: string;
-  phonetic?: string;
-  phonetics?: { text?: string; audio?: string }[];
-  meanings?: {
-    partOfSpeech?: string;
-    definitions?: { definition?: string; example?: string }[];
-  }[];
-}
-
-interface MyMemoryResponse {
-  responseData?: {
-    translatedText?: string;
-  };
-}
-
-async function fetchJsonWithTimeout<T>(url: string, ms = 6000): Promise<T> {
+async function fetchJsonWithTimeout<T>(
+  url: string,
+  init?: RequestInit,
+  ms = 8000
+): Promise<T> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), ms);
   try {
-    const res = await fetch(url, { signal: controller.signal });
+    const res = await fetch(url, { ...init, signal: controller.signal });
     if (!res.ok) throw new Error('HTTP ' + String(res.status));
     return (await res.json()) as T;
   } finally {
@@ -69,83 +64,95 @@ async function fetchJsonWithTimeout<T>(url: string, ms = 6000): Promise<T> {
   }
 }
 
-async function translateToIndonesian(word: string, fallbackDef: string): Promise<string> {
-  try {
-    const url =
-      'https://api.mymemory.translated.net/get?q=' +
-      encodeURIComponent(word) +
-      '&langpair=en|id';
-    const data = await fetchJsonWithTimeout<MyMemoryResponse>(url, 4000);
-    const translated = data.responseData?.translatedText?.trim();
-    if (translated && translated.toLowerCase() !== word.toLowerCase()) {
-      return translated;
-    }
-  } catch {
-    // Gunakan definisi bahasa Inggris singkat jika terjemahan sedang sibuk
-  }
-  return fallbackDef;
-}
-
-async function hydrateSingleWord(
-  rawWord: string,
-  cefr: CefrLevel,
-  categoryLabel: string
-): Promise<VocabCard | null> {
-  const word = rawWord.trim().toLowerCase();
-  if (!/^[a-z-]+$/.test(word)) return null;
-
-  try {
-    const entries = await fetchJsonWithTimeout<DictionaryEntry[]>(
-      'https://api.dictionaryapi.dev/api/v2/entries/en/' + encodeURIComponent(word),
-      5000
-    );
-    const entry = entries[0];
-    const meaning = entry?.meanings?.[0];
-    const defObj =
-      meaning?.definitions?.find((d) => Boolean(d.example)) ||
-      meaning?.definitions?.[0];
-    if (!defObj?.definition) return null;
-
-    const ipa =
-      entry.phonetic ||
-      entry.phonetics?.find((p) => Boolean(p.text))?.text ||
-      '/' + word + '/';
-    const audioUrl = entry.phonetics?.find((p) => p.audio && p.audio.length > 0)?.audio;
-    const meaningId = await translateToIndonesian(word, defObj.definition);
-    const cleanWord = word.charAt(0).toUpperCase() + word.slice(1);
-
-    return {
-      id: 'api-' + cefr.toLowerCase() + '-' + word + '-' + Date.now().toString(36),
-      word: cleanWord,
-      cefr,
-      ipa,
-      partOfSpeech: meaning?.partOfSpeech || 'word',
-      meaningId,
-      example:
-        defObj.example ||
-        'Try using "' + word + '" in a short English sentence today.',
-      tip: 'Sinkron otomatis dari Free Dictionary API (' + categoryLabel + ').',
-      category: categoryLabel.charAt(0).toUpperCase() + categoryLabel.slice(1),
-      audioUrl,
-      source: 'api',
-      interval: 1,
-      easeFactor: 2.5,
-      repetitions: 0,
-    };
-  } catch {
-    return null;
-  }
-}
-
 export async function lookupSingleWordFromApi(
   query: string,
   cefr: CefrLevel
 ): Promise<VocabCard> {
-  const card = await hydrateSingleWord(query, cefr, 'Dictionary');
-  if (!card) {
-    throw new Error('Kata "' + query + '" tidak ditemukan di Dictionary API.');
+  const clean = query.trim().toLowerCase();
+  if (!/^[a-z -]{2,32}$/.test(clean)) {
+    throw new Error('Masukkan kata bahasa Inggris yang valid.');
   }
-  return card;
+
+  // 1. Prioritaskan backend mandiri kita (AI / Google Translate bersih)
+  try {
+    const data = await fetchJsonWithTimeout<{ card?: VocabCard }>(
+      getServerUrl() + '/api/vocab/lookup',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ word: clean, cefr }),
+      },
+      7500
+    );
+    if (data.card?.word && data.card?.meaningId) {
+      return data.card;
+    }
+  } catch {
+    // Fallback jika server lokal belum berjalan
+  }
+
+  // 2. Fallback langsung ke kamus + Google Translate gtx (tanpa MyMemory!)
+  interface DictEntry {
+    phonetic?: string;
+    phonetics?: { text?: string; audio?: string }[];
+    meanings?: {
+      partOfSpeech?: string;
+      definitions?: { definition?: string; example?: string }[];
+    }[];
+  }
+
+  const entries = await fetchJsonWithTimeout<DictEntry[]>(
+    'https://api.dictionaryapi.dev/api/v2/entries/en/' + encodeURIComponent(clean),
+    undefined,
+    5500
+  );
+  const entry = entries[0];
+  const meaning = entry?.meanings?.[0];
+  const primaryDef = meaning?.definitions?.[0];
+  if (!primaryDef?.definition) {
+    throw new Error('Kata "' + clean + '" tidak ditemukan di kamus.');
+  }
+
+  let meaningId = primaryDef.definition.slice(0, 65);
+  try {
+    const gtx = await fetchJsonWithTimeout<unknown[]>(
+      'https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=id&dt=t&q=' +
+        encodeURIComponent(clean),
+      undefined,
+      4500
+    );
+    if (Array.isArray(gtx?.[0])) {
+      const joined = (gtx[0] as [string][]).map((c) => c?.[0] || '').join('').trim();
+      if (joined && joined.length <= 60) meaningId = joined;
+    }
+  } catch {
+    // Gunakan definisi singkat bahasa Inggris jika offline/blocked
+  }
+
+  const ipa =
+    entry.phonetic ||
+    entry.phonetics?.find((p) => Boolean(p.text))?.text ||
+    '/' + clean + '/';
+  const audioUrl = entry.phonetics?.find((p) => p.audio && p.audio.length > 0)?.audio;
+
+  return {
+    id: 'dict-' + clean.replace(/\s+/g, '-') + '-' + Date.now().toString(36),
+    word: clean.charAt(0).toUpperCase() + clean.slice(1),
+    cefr,
+    ipa,
+    partOfSpeech: meaning?.partOfSpeech || 'word',
+    meaningId,
+    example:
+      primaryDef.example ||
+      'I am learning how to use "' + clean + '" in a clear sentence.',
+    tip: 'Dengarkan pelafalannya lalu ulangi dengan lantang.',
+    category: 'Kamus',
+    audioUrl,
+    source: 'api',
+    interval: 1,
+    easeFactor: 2.5,
+    repetitions: 0,
+  };
 }
 
 export async function fetchLevelVocabFromApi(
@@ -153,63 +160,39 @@ export async function fetchLevelVocabFromApi(
   existingWords: string[],
   limit = 6
 ): Promise<VocabCard[]> {
-  const config = LEVEL_CONFIG[cefr];
-  const topic = config.topics[Math.floor(Math.random() * config.topics.length)];
-  const existingSet = new Set(existingWords.map((w) => w.toLowerCase()));
-
-  let candidates: string[] = [];
-
+  // 1. Ambil dari backend mandiri kita dulu (AI / terkurasi)
   try {
-    const dmUrl =
-      'https://api.datamuse.com/words?ml=' +
-      encodeURIComponent(topic) +
-      '&max=45';
-    const rawList = await fetchJsonWithTimeout<DatamuseWord[]>(dmUrl, 5000);
-    candidates = rawList
-      .map((item) => item.word.trim().toLowerCase())
-      .filter(
-        (w) =>
-          /^[a-z]+$/.test(w) &&
-          w.length >= config.minLen &&
-          w.length <= config.maxLen &&
-          !existingSet.has(w)
-      );
-  } catch {
-    // Jika Datamuse lambat, gunakan daftar kata seed lalu tetap ambil definisi + audio dari Dictionary API
-  }
-
-  // Gabungkan dengan seed cadangan agar selalu punya kandidat segar
-  for (const seed of config.fallbackSeeds) {
-    if (!existingSet.has(seed) && !candidates.includes(seed)) {
-      candidates.push(seed);
+    const data = await fetchJsonWithTimeout<{ cards?: VocabCard[] }>(
+      getServerUrl() + '/api/vocab/generate',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cefr, existingWords, limit }),
+      },
+      8500
+    );
+    if (Array.isArray(data.cards) && data.cards.length > 0) {
+      return data.cards;
     }
+  } catch {
+    // Fallback bersih offline jika server belum aktif
   }
 
-  // Acak urutan kandidat
-  for (let i = candidates.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    const tmp = candidates[i];
-    candidates[i] = candidates[j];
-    candidates[j] = tmp;
-  }
-
-  // Ambil paralel agar cepat (maks ~2 detik untuk 6 kata)
-  const batch = candidates.slice(0, limit + 4);
-  const results = await Promise.allSettled(
-    batch.map((w) => hydrateSingleWord(w, cefr, topic))
+  const existingSet = new Set(existingWords.map((w) => w.toLowerCase()));
+  const pool = (CLEAN_FALLBACK_BANK[cefr] || CLEAN_FALLBACK_BANK.A1).filter(
+    (item) => !existingSet.has(item.word.toLowerCase())
   );
 
-  const picked: VocabCard[] = [];
-  for (const res of results) {
-    if (picked.length >= limit) break;
-    if (res.status === 'fulfilled' && res.value) {
-      picked.push(res.value);
-    }
+  if (pool.length === 0) {
+    throw new Error('Semua kosakata paket ini sudah dimuat. Coba cari kata baru di kolom pencarian.');
   }
 
-  if (picked.length === 0) {
-    throw new Error('Tidak dapat menghubungi Dictionary API. Cek koneksi internet kamu.');
-  }
-
-  return picked;
+  return pool.slice(0, limit).map((item) => ({
+    ...item,
+    id: 'clean-' + cefr.toLowerCase() + '-' + item.word.toLowerCase() + '-' + Date.now().toString(36),
+    cefr,
+    interval: 1,
+    easeFactor: 2.5,
+    repetitions: 0,
+  }));
 }

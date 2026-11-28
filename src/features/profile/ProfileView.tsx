@@ -2,12 +2,16 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Award,
+  CheckCircle2,
   Flame,
+  Loader2,
   Palette,
+  Server,
   Sparkles,
   Target,
   Trash2,
   Volume2,
+  WifiOff,
 } from 'lucide-react';
 import { useArenStore } from '../../store/useArenStore';
 import {
@@ -17,6 +21,13 @@ import {
 } from '../../data/avatarThemes';
 import { ArenAvatarPreview } from '../../components/ui/ArenAvatarPreview';
 import { triggerLightHaptic } from '../../services/nativeSystem';
+import { speakAudio } from '../../services/audioService';
+import {
+  checkServerHealth,
+  getServerUrl,
+  setServerUrl,
+  type ServerHealth,
+} from '../../services/serverConfig';
 import { AvatarCustomizerModal } from '../journey3d/AvatarCustomizerModal';
 import {
   springBouncy,
@@ -46,6 +57,12 @@ export function ProfileView() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [wardrobeOpen, setWardrobeOpen] = useState(false);
 
+  // Pengaturan Server AI & ElevenLabs
+  const [serverInput, setServerInput] = useState(() => getServerUrl());
+  const [checkingServer, setCheckingServer] = useState(false);
+  const [serverHealth, setServerHealth] = useState<ServerHealth | null>(null);
+  const [serverError, setServerError] = useState<string | null>(null);
+
   const isNight = themeMode === 'night';
   const activeOutfit =
     OUTFIT_THEMES[avatarConfig.outfit] || OUTFIT_THEMES.violet;
@@ -62,13 +79,25 @@ export function ProfileView() {
         ? 'B1 Harbor Navigator'
         : 'A2 Trail Explorer';
 
-  const speakWord = (word: string) => {
+  const handleTestServer = async () => {
     void triggerLightHaptic();
-    if (!('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(word);
-    u.lang = 'en-US';
-    window.speechSynthesis.speak(u);
+    const saved = setServerUrl(serverInput);
+    setServerInput(saved);
+    setCheckingServer(true);
+    setServerError(null);
+    try {
+      const health = await checkServerHealth(saved);
+      setServerHealth(health);
+    } catch {
+      setServerHealth(null);
+      setServerError(
+        'Server belum merespons di ' +
+          saved +
+          '. Pastikan node server/index.js sudah jalan.'
+      );
+    } finally {
+      setCheckingServer(false);
+    }
   };
 
   return (
@@ -78,7 +107,7 @@ export function ProfileView() {
       animate="show"
       className="flex flex-col gap-4 px-4 pt-safe pb-32"
     >
-      {/* Dynamic Outfit-Synced Learner Hero Banner */}
+      {/* Dynamic Outfit-Synced Hero Banner */}
       <motion.section
         variants={staggerItem}
         className={[
@@ -153,14 +182,83 @@ export function ProfileView() {
           </div>
         </div>
 
-        <p
-          className={[
-            'mt-3 text-center text-[11px] font-bold',
-            activeOutfit.bannerSubtext,
-          ].join(' ')}
-        >
+        <p className={['mt-3 text-center text-[11px] font-bold', activeOutfit.bannerSubtext].join(' ')}>
           Equipped: {activeOutfit.jacketName} • {activeHeadgear.label} • {activeCompanion.label}
         </p>
+      </motion.section>
+
+      {/* Koneksi Server AI Coach & ElevenLabs */}
+      <motion.section
+        variants={staggerItem}
+        className={[
+          'clay-card p-5',
+          isNight
+            ? 'border-cyan-500/45 bg-[#1B1936] text-white'
+            : 'border-sky-200 bg-white text-[#2B2533]',
+        ].join(' ')}
+      >
+        <div className="flex items-center gap-2">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500 text-white">
+            <Server className="h-4 w-4" />
+          </span>
+          <div>
+            <h2 className="font-display text-base font-black">Server AI & Suara</h2>
+            <p className="text-[11px] opacity-75">
+              Alamat backend untuk ElevenLabs & AI Correction
+            </p>
+          </div>
+        </div>
+
+        <label className="mt-3 block text-[11px] font-extrabold opacity-80" htmlFor="server-url-input">
+          URL Server Backend
+        </label>
+        <input
+          id="server-url-input"
+          type="url"
+          value={serverInput}
+          onChange={(e) => setServerInput(e.target.value)}
+          placeholder="http://127.0.0.1:3001 atau https://server-kamu.onrender.com"
+          className={[
+            'mt-1 min-h-11 w-full rounded-2xl border-2 px-3.5 text-xs font-bold outline-none focus:border-sky-500',
+            isNight
+              ? 'border-indigo-700 bg-slate-900/70 text-white'
+              : 'border-slate-200 bg-slate-50 text-[#2B2533]',
+          ].join(' ')}
+        />
+
+        <button
+          type="button"
+          disabled={checkingServer}
+          onClick={() => void handleTestServer()}
+          className="btn-tactile mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border-2 border-sky-700 bg-sky-500 font-display text-xs font-black text-white disabled:opacity-65"
+        >
+          {checkingServer ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Server className="h-4 w-4" />
+          )}
+          <span>{checkingServer ? 'Mengecek Koneksi...' : 'Simpan & Tes Server'}</span>
+        </button>
+
+        {serverHealth ? (
+          <div className="mt-3 flex items-start gap-2 rounded-2xl border border-emerald-400 bg-emerald-500/15 p-3 text-xs font-bold text-emerald-600">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+            <div>
+              <p>Server Terhubung!</p>
+              <p className="mt-0.5 text-[11px] font-semibold opacity-90">
+                Suara: {serverHealth.elevenLabs ? 'ElevenLabs Aktif' : 'MP3 Fallback'} • AI Coach:{' '}
+                {serverHealth.aiCoach ? 'LLM Aktif' : 'Mode Lokal'}
+              </p>
+            </div>
+          </div>
+        ) : null}
+
+        {serverError ? (
+          <div className="mt-3 flex items-start gap-2 rounded-2xl border border-rose-400 bg-rose-500/15 p-3 text-xs font-bold text-rose-500">
+            <WifiOff className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{serverError}</span>
+          </div>
+        ) : null}
       </motion.section>
 
       {/* Interactive 7-Day XP Chart */}
@@ -268,9 +366,8 @@ export function ProfileView() {
 
         <div className="mt-3 flex flex-col gap-2">
           {vocabDeck.slice(0, 6).map((card) => (
-            <motion.div
+            <div
               key={card.id}
-              whileHover={{ x: 2 }}
               className={[
                 'flex items-center justify-between gap-2 rounded-2xl border-2 px-3.5 py-2.5',
                 isNight
@@ -287,16 +384,15 @@ export function ProfileView() {
                   {card.meaningId}
                 </p>
               </div>
-              <motion.button
+              <button
                 type="button"
-                whileTap={{ scale: 0.88 }}
                 aria-label={'Pronounce ' + card.word}
-                onClick={() => speakWord(card.word)}
+                onClick={() => void speakAudio(card.word, { directAudioUrl: card.audioUrl })}
                 className="btn-tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border-2 border-orange-400 bg-orange-500/15 text-orange-500"
               >
                 <Volume2 className="h-4 w-4" />
-              </motion.button>
-            </motion.div>
+              </button>
+            </div>
           ))}
         </div>
       </motion.section>
@@ -316,10 +412,9 @@ export function ProfileView() {
           {[5, 10, 15, 20].map((mins) => {
             const active = dailyGoalMins === mins;
             return (
-              <motion.button
+              <button
                 key={mins}
                 type="button"
-                whileTap={{ scale: 0.92 }}
                 onClick={() => {
                   void triggerLightHaptic();
                   setDailyGoal(mins);
@@ -334,29 +429,23 @@ export function ProfileView() {
                 ].join(' ')}
               >
                 {mins}m
-              </motion.button>
+              </button>
             );
           })}
         </div>
 
         <div className="mt-5 border-t-2 border-dashed border-amber-400/35 pt-4">
           {!confirmReset ? (
-            <motion.button
+            <button
               type="button"
-              whileTap={{ scale: 0.96 }}
               onClick={() => setConfirmReset(true)}
               className="btn-tactile flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border-2 border-rose-500/50 bg-rose-500/15 font-display text-xs font-black text-rose-500"
             >
               <Trash2 className="h-4 w-4" />
               <span>Reset Semua Progres</span>
-            </motion.button>
+            </button>
           ) : (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={springSnappy}
-              className="rounded-2xl border-2 border-rose-400 bg-rose-500/15 p-3.5 text-center"
-            >
+            <div className="rounded-2xl border-2 border-rose-400 bg-rose-500/15 p-3.5 text-center">
               <p className="text-xs font-extrabold">
                 Yakin mau reset XP, streak, dan kata tersimpan?
               </p>
@@ -380,7 +469,7 @@ export function ProfileView() {
                   Ya, Reset
                 </button>
               </div>
-            </motion.div>
+            </div>
           )}
         </div>
       </motion.section>

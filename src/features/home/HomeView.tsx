@@ -282,7 +282,7 @@ export function HomeView() {
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-orange-500 text-white shadow-xs">
             <Layers className="h-5 w-5" />
           </span>
-          <h3 className="font-display mt-3 text-base font-black">Vocab API</h3>
+          <h3 className="font-display mt-3 text-base font-black">Vocab Studio</h3>
           <p className="mt-0.5 text-xs font-medium opacity-75">
             {vocabDeck.length} kata + auto kamus
           </p>

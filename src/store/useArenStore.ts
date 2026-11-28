@@ -106,7 +106,7 @@ interface ArenState extends PersistedSlice {
   resetProgress: () => void;
 }
 
-const STORAGE_KEY = 'aren-english-clay-v5';
+const STORAGE_KEY = 'aren-english-clay-v6';
 
 const DEFAULT_SLICE: PersistedSlice = {
   selectedNodeId: 1,
@@ -230,7 +230,7 @@ function loadState(): PersistedSlice {
   try {
     const raw =
       localStorage.getItem(STORAGE_KEY) ||
-      localStorage.getItem('aren-english-clay-v4');
+      null;
     if (!raw) return DEFAULT_SLICE;
     const parsed = JSON.parse(raw) as Partial<PersistedSlice>;
     return {
@@ -584,7 +584,7 @@ export const useArenStore = create<ArenState>((set, get) => ({
             ...state.fxQueue.slice(-2),
             {
               id: fxCounter++,
-              text: '+' + String(fetched.length) + ' Kata ' + cefr + ' dari API!',
+              text: '+' + String(fetched.length) + ' Kosakata Baru ' + cefr + '!',
               tone: 'celebrate',
             },
           ],
