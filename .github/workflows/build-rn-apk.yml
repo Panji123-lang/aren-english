@@ -27,13 +27,79 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Install RN Dependencies
+      - name: Install & Align RN Dependencies
         working-directory: mobile_rn
-        run: npm install --legacy-peer-deps
+        env:
+          npm_config_legacy_peer_deps: 'true'
+        run: |
+          npm install --legacy-peer-deps
+          npx expo install --fix
 
       - name: Expo Prebuild Android
         working-directory: mobile_rn
         run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Sync Kotlin & Compose Compiler Version
+        working-directory: mobile_rn
+        run: |
+          python3 - << 'PY'
+          import re
+          from pathlib import Path
+
+          compose_map = {
+              "1.5.15": "1.9.25",
+              "1.5.14": "1.9.24",
+              "1.5.13": "1.9.23",
+              "1.5.12": "1.9.23",
+              "1.5.11": "1.9.23",
+              "1.5.10": "1.9.22",
+          }
+
+          detected_compose = None
+          core_android = Path("node_modules/expo-modules-core/android")
+          if core_android.exists():
+              for f in core_android.rglob("*.gradle*"):
+                  try:
+                      txt = f.read_text(encoding="utf-8")
+                  except Exception:
+                      continue
+                  m = re.search(r"kotlinCompilerExtensionVersion\s*=\s*['\"](\d+\.\d+\.\d+)['\"]", txt)
+                  if m and m.group(1) in compose_map:
+                      detected_compose = m.group(1)
+                      break
+
+          target_kotlin = compose_map.get(detected_compose, "1.9.25")
+          print(f"Detected Compose Compiler: {detected_compose} -> Enforcing Kotlin: {target_kotlin}")
+
+          props_path = Path("android/gradle.properties")
+          props = props_path.read_text(encoding="utf-8")
+          if re.search(r"^android\.kotlinVersion=", props, re.M):
+              props = re.sub(r"^android\.kotlinVersion=.*$", f"android.kotlinVersion={target_kotlin}", props, flags=re.M)
+          else:
+              props += f"\nandroid.kotlinVersion={target_kotlin}\n"
+          props_path.write_text(props, encoding="utf-8")
+
+          gradle_path = Path("android/build.gradle")
+          gradle = gradle_path.read_text(encoding="utf-8")
+          gradle = gradle.replace(
+              "classpath('org.jetbrains.kotlin:kotlin-gradle-plugin')",
+              f"classpath('org.jetbrains.kotlin:kotlin-gradle-plugin:{target_kotlin}')",
+          )
+          gradle = gradle.replace(
+              'classpath("org.jetbrains.kotlin:kotlin-gradle-plugin")',
+              f'classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:{target_kotlin}")',
+          )
+          force_block = (
+              "buildscript {\n"
+              "  configurations.classpath {\n"
+              f"    resolutionStrategy.force('org.jetbrains.kotlin:kotlin-gradle-plugin:{target_kotlin}')\n"
+              "  }\n"
+          )
+          if "resolutionStrategy.force('org.jetbrains.kotlin:kotlin-gradle-plugin:" not in gradle:
+              gradle = gradle.replace("buildscript {", force_block, 1)
+          gradle_path.write_text(gradle, encoding="utf-8")
+          print("Patched android/gradle.properties and android/build.gradle")
+          PY
 
       - name: Build Release APK
         working-directory: mobile_rn/android
