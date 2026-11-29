@@ -24,3 +24,5 @@ dist-ssr
 *.sw?
 server/node_modules/
 server/.env
+mobile_rn/node_modules/
+mobile_rn/android/

@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "Aren : English",
+    "slug": "aren-english",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "backgroundColor": "#FFF8F0"
+    },
+    "android": {
+      "package": "id.aren.english.rn",
+      "permissions": [
+        "android.permission.INTERNET",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
+      ]
+    }
+  }
+}
